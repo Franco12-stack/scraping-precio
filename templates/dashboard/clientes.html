@@ -19,82 +19,12 @@
           <span class="spinner-border spinner-border-sm me-1"></span>Procesando…
         </span>
       </button>
-      <button class="btn btn-outline-success" @click="mostrarImportar = !mostrarImportar">
+      <a href="/dashboard/importar" class="btn btn-outline-success">
         <i class="bi bi-file-earmark-arrow-up me-1"></i>Importar Excel
-      </button>
+      </a>
       <button class="btn btn-primary" @click="mostrarFormulario = !mostrarFormulario">
         <i class="bi bi-plus-lg me-1"></i>Nuevo cliente
       </button>
-    </div>
-  </div>
-
-  <!-- Panel de importación masiva -->
-  <div x-show="mostrarImportar" x-transition class="card shadow-sm border-success border-opacity-50 mb-4">
-    <div class="card-header bg-success bg-opacity-10 fw-semibold d-flex justify-content-between align-items-center">
-      <span><i class="bi bi-file-earmark-arrow-up me-2"></i>Importar clientes desde Excel</span>
-      <button type="button" class="btn-close" @click="mostrarImportar = false"></button>
-    </div>
-    <div class="card-body">
-      <p class="text-muted small mb-3">
-        El archivo debe tener las columnas: <strong>TITULAR, CUIT/CUIL, CBU, BANCO</strong> (fila 1 = encabezado).
-        Se saltan los clientes que ya existen por CUIT.
-      </p>
-      <div class="d-flex gap-3 align-items-end">
-        <div>
-          <label class="form-label small fw-semibold">Archivo Excel (.xlsx)</label>
-          <input type="file" class="form-control" accept=".xlsx,.xls" @change="archivoImportar = $event.target.files[0]">
-        </div>
-        <button class="btn btn-success" @click="importar()" :disabled="importando || !archivoImportar">
-          <span x-show="importando" class="spinner-border spinner-sm me-1" role="status"></span>
-          <span x-text="importando ? 'Importando...' : 'Importar'"></span>
-        </button>
-      </div>
-      <template x-if="resultadoImportar">
-        <div class="mt-3 alert" :class="resultadoImportar.errores.length ? 'alert-warning' : 'alert-success'">
-          <strong x-text="resultadoImportar.creados + ' clientes creados'"></strong>,
-          <span x-text="resultadoImportar.omitidos + ' ya existían'"></span>
-          <span x-show="resultadoImportar.epagos_ok > 0">,
-            <span x-text="resultadoImportar.epagos_ok + ' CBU registrados en ePagos'"></span>
-          </span>
-          <span x-show="resultadoImportar.epagos_error > 0">,
-            <span class="text-danger fw-semibold" x-text="resultadoImportar.epagos_error + ' errores ePagos'"></span>
-          </span>
-          <template x-if="resultadoImportar.errores.length">
-            <ul class="mt-2 mb-0 small">
-              <template x-for="e in resultadoImportar.errores" :key="e">
-                <li x-text="e"></li>
-              </template>
-            </ul>
-          </template>
-        </div>
-      </template>
-
-      <!-- Detalle de duplicados (por CUIT) -->
-      <template x-if="resultadoImportar && resultadoImportar.duplicados && resultadoImportar.duplicados.length">
-        <div class="mt-2 card border-warning border-opacity-50">
-          <div class="card-header bg-warning bg-opacity-10 small fw-semibold py-2">
-            <i class="bi bi-files me-1"></i>
-            <span x-text="resultadoImportar.duplicados.length + ' fila(s) omitidas por CUIT ya registrado'"></span>
-          </div>
-          <div class="table-responsive" style="max-height: 260px;">
-            <table class="table table-sm mb-0 small">
-              <thead class="table-light">
-                <tr><th>Fila</th><th>Titular</th><th>CUIT</th><th>Motivo</th></tr>
-              </thead>
-              <tbody>
-                <template x-for="d in resultadoImportar.duplicados" :key="d.fila">
-                  <tr>
-                    <td x-text="d.fila"></td>
-                    <td x-text="d.titular"></td>
-                    <td class="font-monospace" x-text="d.cuit"></td>
-                    <td class="text-muted" x-text="d.motivo"></td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </template>
     </div>
   </div>
 
@@ -363,12 +293,8 @@ function clientesApp() {
     cargando: false,
     error: null,
     mostrarFormulario: false,
-    mostrarImportar: false,
     guardando: false,
     eliminando: null,
-    importando: false,
-    archivoImportar: null,
-    resultadoImportar: null,
     pendientesEpagos: 0,
     reRegistrando: false,
     form: {
@@ -627,28 +553,6 @@ function clientesApp() {
       }
     },
 
-    async importar() {
-      if (!this.archivoImportar) return;
-      this.importando = true;
-      this.resultadoImportar = null;
-      try {
-        const fd = new FormData();
-        fd.append('archivo', this.archivoImportar);
-        const res = await fetch('/dashboard/clientes/importar', { method: 'POST', body: fd });
-        const data = await res.json();
-        this.resultadoImportar = data;
-        if (data.creados > 0) {
-          await this.cargar();
-          showToast(`✅ ${data.creados} clientes importados`);
-        } else {
-          showToast('No se crearon clientes nuevos', 'error');
-        }
-      } catch (e) {
-        showToast('Error al importar: ' + e.message, 'error');
-      } finally {
-        this.importando = false;
-      }
-    },
 
     fmtMonto(v) {
       return Number(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
