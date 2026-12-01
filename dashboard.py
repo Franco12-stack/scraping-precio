@@ -30,9 +30,9 @@ load_dotenv()
 router = APIRouter()
 templates = Jinja2Templates(directory="templates")
 
-_SECRET = os.getenv("DASHBOARD_SECRET", "cambiar-en-produccion-32chars!!")
-_ADMIN_USER = os.getenv("DASHBOARD_USER", "admin")
-_ADMIN_PASS = os.getenv("DASHBOARD_PASSWORD", "admin")
+_SECRET = os.environ["DASHBOARD_SECRET"]
+_ADMIN_USER = os.getenv("DASHBOARD_USER")
+_ADMIN_PASS = os.getenv("DASHBOARD_PASSWORD")
 _WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
 _signer = URLSafeTimedSerializer(_SECRET)
 _SESSION_MAX_AGE = 60 * 60 * 8  # 8 horas
@@ -110,7 +110,7 @@ def _check_password(password: str, hash_str: str) -> bool:
     try:
         salt, h = hash_str.split("$")
         expected = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100_000)
-        return expected.hex() == h
+        return secrets.compare_digest(expected.hex(), h)
     except Exception:
         return False
 
@@ -119,6 +119,10 @@ def _seed_admin():
     """Crea el usuario admin inicial si no existe ninguno."""
     with get_session() as db:
         if db.query(func.count(Usuario.id)).scalar() == 0:
+            if not _ADMIN_USER or not _ADMIN_PASS:
+                print("[seed_admin] No se creó usuario admin — definí DASHBOARD_USER y "
+                      "DASHBOARD_PASSWORD en el .env y reiniciá el servicio.", flush=True)
+                return
             db.add(Usuario(
                 username=_ADMIN_USER,
                 password_hash=_hash_password(_ADMIN_PASS),
@@ -621,10 +625,9 @@ def nuevo_cobro(
 @router.post("/dashboard/webhook_estado")
 async def webhook_actualizar_estado(request: Request):
     """Recibe el webhook de ePagos y actualiza el estado del cobro en la BD."""
-    if _WEBHOOK_SECRET:
-        token = request.headers.get("X-Webhook-Token", "")
-        if not secrets.compare_digest(token, _WEBHOOK_SECRET):
-            return JSONResponse({"ok": False, "error": "No autorizado"}, status_code=401)
+    token = request.headers.get("X-Webhook-Token", "")
+    if not _WEBHOOK_SECRET or not secrets.compare_digest(token, _WEBHOOK_SECRET):
+        return JSONResponse({"ok": False, "error": "No autorizado"}, status_code=401)
     data = await request.json()
     id_op  = data.get("numero_operacion") or data.get("id_transaccion") or data.get("id_operacion", "")
     estado = data.get("estado", "")
