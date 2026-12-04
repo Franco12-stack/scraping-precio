@@ -653,6 +653,17 @@ def _api_require_auth(request: Request):
     return None
 
 
+def _api_require_role(request: Request, *roles: str):
+    """Como _api_require_auth, pero además exige que el usuario tenga uno de
+    los roles indicados (ej: _api_require_role(request, "admin"))."""
+    usuario = _get_usuario(request)
+    if not usuario:
+        return JSONResponse({"error": "No autorizado"}, status_code=401)
+    if usuario.rol not in roles:
+        return JSONResponse({"error": "No tenés permisos para esta acción"}, status_code=403)
+    return None
+
+
 _MESES_ES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun",
              "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
 
@@ -904,7 +915,7 @@ def api_detalle_cliente(request: Request, cliente_id: int):
 
 @router.delete("/api/clientes/{cliente_id}")
 def api_eliminar_cliente(request: Request, cliente_id: int):
-    err = _api_require_auth(request)
+    err = _api_require_role(request, "admin")
     if err:
         return err
     with get_session() as db:
@@ -1055,7 +1066,7 @@ async def api_agregar_cbu(request: Request, cliente_id: int):
 
 @router.delete("/api/cuentas/{cuenta_id}")
 def api_eliminar_cuenta(request: Request, cuenta_id: int):
-    err = _api_require_auth(request)
+    err = _api_require_role(request, "admin")
     if err:
         return err
     with get_session() as db:
@@ -1350,7 +1361,7 @@ def api_fecha_minima_debito(request: Request):
 @router.post("/api/cobros/masivo")
 async def api_cobros_masivo(request: Request):
     """Genera cobros en lote (SSE). Body: {descripcion, tipo, fecha_cobro, cobros:[{cliente_id,cuenta_id,importe}]}"""
-    err = _api_require_auth(request)
+    err = _api_require_role(request, "admin")
     if err:
         return err
 
@@ -1753,7 +1764,7 @@ async def api_cobros_masivo_iniciar(request: Request):
     para consultar el progreso con /api/cobros/masivo_estado. A diferencia del
     endpoint SSE anterior, el proceso sigue corriendo en el servidor aunque el
     navegador cierre la pestaña o se corte la conexión (proxy, red, etc.)."""
-    err = _api_require_auth(request)
+    err = _api_require_role(request, "admin")
     if err:
         return err
 
@@ -2080,7 +2091,7 @@ def api_conciliar_rendiciones(request: Request, dias: int = 30):
 @router.post("/api/cobros/reintentar_fallidos")
 def api_reintentar_cobros_fallidos(request: Request):
     """Reintenta todos los cobros que quedaron en estado 'error'."""
-    err = _api_require_auth(request)
+    err = _api_require_role(request, "admin")
     if err:
         return err
 
@@ -2268,8 +2279,11 @@ def api_eliminar_usuario(request: Request, usuario_id: int):
 
 @router.get("/dashboard/importar", response_class=HTMLResponse)
 def importar_page(request: Request):
-    if not _get_current_user(request):
+    usuario = _get_usuario(request)
+    if not usuario:
         return _redirect_login()
+    if usuario.rol != "admin":
+        return RedirectResponse("/dashboard", status_code=302)
     return templates.TemplateResponse("dashboard/importar.html", {"request": request})
 
 
@@ -2309,7 +2323,7 @@ async def api_importar_clientes(
     file: UploadFile = File(...),
     registrar_cbu: str = Form("1"),
 ):
-    err = _api_require_auth(request)
+    err = _api_require_role(request, "admin")
     if err:
         return err
 
