@@ -96,6 +96,30 @@ def _fecha_minima_debito(desde: Optional[date] = None, dias_habiles: int = 3) ->
     return d
 
 
+# Un cobro que ePagos nunca confirma se queda en "pendiente" para siempre si
+# nadie lo mira a mano. Después de este plazo (bastante más que el ciclo
+# normal de acreditación, ~1 semana) se considera que no se va a resolver
+# solo, y pasa a "vencido" — un estado final, distinto de "pendiente", que no
+# se cuenta como dinero en camino.
+_VENCIMIENTO_PENDIENTE_DIAS = 35
+
+
+def _vencer_cobros_antiguos(db) -> int:
+    """Pasa a 'vencido' los cobros en 'pendiente' creados hace más de
+    _VENCIMIENTO_PENDIENTE_DIAS días. Se llama antes de mostrar listados o
+    estadísticas para que 'pendiente' no acumule cobros que en la práctica
+    ya no se van a confirmar."""
+    limite = datetime.now() - timedelta(days=_VENCIMIENTO_PENDIENTE_DIAS)
+    actualizados = (
+        db.query(Cobro)
+        .filter(Cobro.estado == "pendiente", Cobro.creado_en < limite)
+        .update({"estado": "vencido"}, synchronize_session=False)
+    )
+    if actualizados:
+        db.commit()
+    return actualizados
+
+
 # ---------------------------------------------------------------------------
 # Password helpers
 # ---------------------------------------------------------------------------
@@ -674,6 +698,7 @@ def api_stats(request: Request):
     if err:
         return err
     with get_session() as db:
+        _vencer_cobros_antiguos(db)
         total_clientes = db.query(func.count(Cliente.id)).scalar() or 0
         total_cuentas  = db.query(func.count(Cuenta.id)).scalar() or 0
         total_cobros   = db.query(func.count(Cobro.id)).scalar() or 0
@@ -730,6 +755,7 @@ def api_listar_clientes(request: Request):
     if err:
         return err
     with get_session() as db:
+        _vencer_cobros_antiguos(db)
         clientes = db.query(Cliente).order_by(Cliente.apellido).all()
 
         # Total acreditado por cliente (una sola consulta agrupada)
@@ -1183,6 +1209,7 @@ def api_listar_cobros(
     page     = max(1, page)
     per_page = max(1, min(500, per_page))
     with get_session() as db:
+        _vencer_cobros_antiguos(db)
         q = db.query(Cobro).join(Cliente)
         if estado:
             q = q.filter(Cobro.estado == estado)

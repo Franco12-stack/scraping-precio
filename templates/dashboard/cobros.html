@@ -50,6 +50,9 @@
                     :class="filtroEstado === 'pendiente' ? 'btn-warning text-dark' : 'btn-outline-warning'"
                     @click="setEstado('pendiente')">Pendiente</button>
             <button type="button" class="btn"
+                    :class="filtroEstado === 'vencido' ? 'btn-secondary' : 'btn-outline-secondary'"
+                    @click="setEstado('vencido')">Vencido</button>
+            <button type="button" class="btn"
                     :class="filtroEstado === 'programado' ? 'btn-primary' : 'btn-outline-primary'"
                     @click="setEstado('programado')">Programado</button>
             <button type="button" class="btn"
